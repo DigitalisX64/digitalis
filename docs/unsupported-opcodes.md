@@ -102,6 +102,7 @@ sat 20× below its neighbours while every region containing an `FMAXV` was locke
 of both JIT tiers).
 
 ### Host-feature-gated
+
 Where the host CPU lacks a feature the JIT path bails to the interpreter — correct,
 just slower: FP16 needs `F16C`, FMA-based paths need `FMA`, `CRC32C*` needs SSE4.2.
 

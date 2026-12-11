@@ -7,6 +7,7 @@ Build and test hellodigitalis sample modules on the Digitalis emulator.
 ## Steps
 
 1. **Ensure the emulator is running.** If not, boot it:
+
 ```bash
 source build/envsetup.sh && lunch sdk_phone64_x86_64_digitalis-trunk_staging-userdebug
 pkill -9 -f qemu-system-x86_64 || true; sleep 2
@@ -16,6 +17,7 @@ adb root && sleep 2 && adb remount
 ```
 
 2. **Build all modules** (or a single one if specified):
+
 ```bash
 cd sample/hellodigitalis
 ./gradlew assembleDebug          # all modules
@@ -23,6 +25,7 @@ cd sample/hellodigitalis
 ```
 
 3. **Run the test script:**
+
 ```bash
 .claude/scripts/test-samples.sh $ARGUMENTS
 ```

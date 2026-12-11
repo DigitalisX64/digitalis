@@ -425,15 +425,15 @@ matter how many times you redeploy.
 The script fails rather than deploying if the fix is missing, and checks the
 result after copying:
 
-- the `clampMemoryBudgetToGuestHeapSizes` symbol is present in the freshly
+* the `clampMemoryBudgetToGuestHeapSizes` symbol is present in the freshly
   built backend (looked up in the unstripped twin, since gfxstream builds with
   hidden visibility);
-- the stripped and unstripped backends share a BuildID, so a stale
+* the stripped and unstripped backends share a BuildID, so a stale
   `distribution/` cannot be shipped;
-- the deployed backend matches the built one by md5;
-- every `android_*` / `emugl*` / `goldfish_*` import of `qemu-system-x86_64`
+* the deployed backend matches the built one by md5;
+* every `android_*` / `emugl*` / `goldfish_*` import of `qemu-system-x86_64`
   resolves inside the package;
-- `emulator -version` runs.
+* `emulator -version` runs.
 
 Then confirm both behaviours directly: launch a Chromium-based APK on the
 default GPU and check that the emulator survives with no `aborting` line in
@@ -444,10 +444,10 @@ the host's real sizes rather than 2048 MiB.
 
 Copying `libgfxstream_backend.so` alone does not work, for two reasons:
 
-- The emulator ships a **fat** backend that rolls in the android-emu host layer.
+* The emulator ships a **fat** backend that rolls in the android-emu host layer.
   An AOSP tree's own Soong `out/host` build is the **slim** Cuttlefish flavor
   and is not a drop-in for the goldfish/ranchu emulator.
-- Emulator releases are not ABI-stable across versions. A newer backend can drop
+* Emulator releases are not ABI-stable across versions. A newer backend can drop
   exports the target's `qemu-system-*` binaries import — for example
   `emuglConfig_current_renderer_supports_snapshot` — so a single-library swap
   fails at load time. The interdependent set has to move together, which is why
@@ -463,15 +463,15 @@ While an unfixed emulator is in place, any APK that queries
 `VK_EXT_memory_budget` kills the run — including runs it is not the subject of.
 Two practical notes:
 
-- `test-prebuilts.sh` walks its APKs in one pass, so an abort partway through
+* `test-prebuilts.sh` walks its APKs in one pass, so an abort partway through
   ends the gate and every later APK goes unchecked. A partial result is not a
   pass; re-run it after deploying a fixed emulator.
-- An affected app restarts itself. Background processes come back after a crash,
+* An affected app restarts itself. Background processes come back after a crash,
   hit the same abort, and take the emulator down again with nobody having
   launched anything. If you need a long undisturbed run (a benchmark sweep, say)
   on an unfixed emulator, uninstall the app from the device first — leaving the
   APK in `sample/prebuilts/` so the gate still covers it.
-- The heap clamp poisons full-app benchmarking: a GPU workload that dies at
+* The heap clamp poisons full-app benchmarking: a GPU workload that dies at
   2 GiB "passes" smaller presets and fails bigger ones for reasons that have
   nothing to do with translation. Check `cmd gpu vkjson` before attributing any
   large-allocation failure.

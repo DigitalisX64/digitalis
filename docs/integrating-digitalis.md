@@ -87,7 +87,8 @@ In your product makefile:
 $(call inherit-product, frameworks/libs/binary_translation/enable_arm64_to_x86_64.mk)
 ```
 
-That single inherit does the rest ([`enable_arm64_to_x86_64.mk`](../../frameworks/libs/binary_translation/enable_arm64_to_x86_64.mk)):
+That single inherit does the rest
+([`enable_arm64_to_x86_64.mk`](../../frameworks/libs/binary_translation/enable_arm64_to_x86_64.mk)):
 
 - adds `BERBERIS_PRODUCT_PACKAGES_ARM64_TO_X86_64` to `PRODUCT_PACKAGES` — the
   translator, all 21 proxy libraries, the prebuilt guest configs, the
@@ -257,7 +258,8 @@ to touch:
 
 ## Version compatibility
 
-This branch tracks AOSP 17 (API 37); `android16` tracks AOSP 16 (API 36). The guest libraries are built from the same
+This branch tracks AOSP 17 (API 37); `android16` tracks AOSP 16 (API 36). The guest libraries are built from
+the same
 platform sources as the host image, so mixing a Digitalis bundle from one
 platform release into an image of another is unsupported — rebuild (or
 re-bundle) against your tree. For the translator's own behavior and coverage,

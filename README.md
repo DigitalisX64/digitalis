@@ -104,7 +104,8 @@ Or continue from where the last handoff left off:
 /dispatch
 ```
 
-This runs `.claude/scripts/digitalis-dispatch.sh`, which spawns subagents in a loop — each reads the latest handoff, does real work, writes the next handoff, and exits. The loop continues until `STATUS: COMPLETE`.
+This runs `.claude/scripts/digitalis-dispatch.sh`, which spawns subagents in a loop — each reads the latest
+handoff, does real work, writes the next handoff, and exits. The loop continues until `STATUS: COMPLETE`.
 
 To run directly from the terminal:
 
@@ -115,7 +116,8 @@ To run directly from the terminal:
 ## Attribution
 
 Digitalis is a modification of the [Android Open Source Project](https://source.android.com/)
-and its [Berberis](https://cs.android.com/android/platform/superproject/main/+/main:frameworks/libs/binary_translation/)
+and its
+[Berberis](https://cs.android.com/android/platform/superproject/main/+/main:frameworks/libs/binary_translation/)
 binary-translation framework, © Google LLC, used under the Apache License 2.0.
 Android, Berberis, ANGLE and GFXStream are projects and/or trademarks of Google LLC.
 Digitalis is not affiliated with, endorsed by, or sponsored by Google.

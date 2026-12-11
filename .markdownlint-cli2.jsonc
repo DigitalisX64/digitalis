@@ -1,0 +1,13 @@
+{
+  "globs": [
+    "**/*.md"
+  ],
+  "ignores": [
+    "dist/**",
+    "out/**",
+    ".pytest_cache/**",
+    "scripts/.pytest_cache/**",
+    "docs/benchmark-results.md",
+    "docs/proxy-bad-symbol-audit.md"
+  ]
+}

@@ -511,7 +511,8 @@ Two silent-corruption fixes: no crash, no SIGILL, no JIT bail in either case.
 - **Samples 138 → 140.** `hello-bcrypt` vendors the real crypt_blowfish/libbcrypt
   and reproduces the miscompile; `hello-blowfish` builds it from spec and does not.
 
-Verified: `Arm64*` 3565 passed, riscv64 1144 passed, both translators build clean, samples 140/140, prebuilt gate 14 pass / 1 fail (WhatsApp's own app-internal assertion).
+Verified: `Arm64*` 3565 passed, riscv64 1144 passed, both translators build clean, samples 140/140, prebuilt
+gate 14 pass / 1 fail (WhatsApp's own app-internal assertion).
 
 ---
 
