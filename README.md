@@ -26,19 +26,13 @@ Pick the branch for the platform you are building:
 
 | Branch | AOSP | What it is |
 |---|---|---|
-| `android16` | `android16-qpr2-release` | the shipping development branch |
-| `android17` | `android17-release` | the AOSP 17 port, **in progress** |
+| `android16` | `android16-qpr2-release` | the AOSP 16 (API 36) development branch |
+| `android17` | `android17-release` | the AOSP 17 (API 37) development branch |
 | `android-latest-release` | — | the latest stable Digitalis release |
 
-`android17` brings up a complete AOSP 17 tree, but the translator is not
-ported yet: `frameworks/libs/binary_translation` on that branch is still
-upstream AOSP 17, which carries no ARM64 backend. It builds an ordinary
-AOSP 17 emulator, not a translating one. Use `android16` for anything that
-needs to actually run ARM64 apps.
-
-AOSP 17 moved the translator sources under `cpu_emulation/`, and it now ships
-its own ARM64 guest scaffolding for Google's closed backend, so the port is a
-merge that has to reconcile both -- not a fast-forward.
+On `android17`, the ARM64 backend is ported to AOSP 17's `cpu_emulation/`
+layout (with `runtime/runtime_library/runtime_library_x86_64.cc` and AOSP 17's
+MachineIR) and builds a translating ARM64-on-x86_64 emulator image.
 
 ## Sync code
 
@@ -64,9 +58,13 @@ m
 ## Run
 
 ```
-emulator
+emulator -memory 4096 -writable-system -feature VirtioGpuNativeSync,VirtioGpuFenceContexts -qemu -cpu host
 # And then build and install sample/hellodigitalis with Gradle to test
 ```
+
+The two `VirtioGpu*` features are required on AOSP 17 so the guest exposes
+`/dev/dri/*` for gfxstream Vulkan (without them, Vulkan apps fail
+`vkCreateInstance` and render black frames while GLES still works).
 
 ## Binary-only distribution (Docker)
 

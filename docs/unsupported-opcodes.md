@@ -1,12 +1,12 @@
 # ARM64 Opcode Support Gaps
 
-> **Verified 2026-08-16** against the decoder, lite translator and heavy optimizer.
+> **Verified 2026-12-12** against the decoder, lite translator and heavy optimizer.
 > Current state only; the history of coverage promotions lives in `RELEASE_NOTES.md`.
 
 ## The authoritative source is generated, not this file
 
 Per-mnemonic coverage lives in
-`frameworks/libs/binary_translation/heavy_optimizer/arm64/arm64_tier_coverage.txt`
+`frameworks/libs/binary_translation/cpu_emulation/heavy_optimizer/arm64/arm64_tier_coverage.txt`
 — 846 mnemonics over a 48,032-encoding corpus, four columns:
 
 ```
@@ -25,11 +25,11 @@ Where it is at:
 
 | | encodings | share |
 |---|---|---|
-| Lite translator | 45,338 / 48,032 | 94.4% |
-| Heavy optimizer | 44,355 / 48,032 | 92.3% |
+| Lite translator | 45,177 / 48,032 | 94.1% |
+| Heavy optimizer | 44,366 / 48,032 | 92.4% |
 
-123 mnemonics have no lite coverage and 146 no heavy coverage — but most of those
-are SVE/SME/FP8 encodings that are undecoded by design (§2). 74 mnemonics are
+138 mnemonics have no lite coverage and 157 no heavy coverage — most of those
+are SVE/SME/FP8 encodings that are undecoded by design (§2). 60 mnemonics are
 lite-covered but weaker in heavy (§4).
 
 **Read `0` as proof of absence; do not read a full count as proof of presence.**
@@ -83,7 +83,8 @@ Both JIT tiers bail; the interpreter is correct. Filter the generated table for
 |---|---|---|
 | **Crypto residue** | `SHA512*`, `SM3*`, `SM4*`, `EOR3`/`BCAX`/`RAX1`/`XAR` | No x86 baseline primitive for SHA512/SM3/SM4. AES (via AES-NI), SHA-1 and SHA-256 (scalar-GPR round sequences) and `PMULL` (PCLMULQDQ) are JIT-lowered in both tiers; only these exotic families remain interpreted, and no translation-failure sweep has ever recorded them in a real app. Android crypto routes through host BoringSSL/Conscrypt. |
 | **MTE** | `ADDG`/`SUBG`, `IRG`/`GMI`/`SUBP`, `LDG`/`STG`/`STZG`/… | Interpreter executes with no-MTE-backing semantics. Rarely hot. |
-| **System registers** | `MRS`/`MSR` outside the modelled set, `IC`, `MRRS`/`MSRR`, `SYSP` | The JITs model `NZCV`, `CTR_EL0`, `DCZID_EL0`, `MIDR_EL1`, `TPIDR_EL0`, `FPCR`; the interpreter models a larger set as constants/no-ops. |
+| **System registers** | `MRS`/`MSR` outside the modelled set, `IC`, `MRRS`/`MSRR`, `SYSP` | The JITs model `NZCV`, `CTR_EL0`, `DCZID_EL0`, `MIDR_EL1`, `TPIDR_EL0`, `FPCR`; the interpreter also emulates `MRS` of the ARM64 CPU ID registers (`REVIDR_EL1`, `ID_AA64ISAR0/1_EL1`, `ID_AA64PFR0/1_EL1`, `ID_AA64MMFR0/1/2_EL1`, `ID_AA64DFR0_EL1`, etc., consistent with the guest's `AT_HWCAP`/`AT_HWCAP2`) and models a larger set as constants/no-ops. |
+| **FP reciprocal estimates** | `FRECPE`, `FRSQRTE` (scalar and vector) | Both JIT tiers intentionally bail so the interpreter computes Arm's architectural lookup-table estimates (x86 `RCPPS`/`RSQRTPS` and full-precision `1/x` do not match Arm's defined estimate values). |
 | **Newer atomics** | `RCW*` (ARMv8.9), FP atomics (`LDFADD*`/`LDFMAX*`) | Not yet lowered; vanishingly rare in NDK output. |
 | **AdvSIMD residue** | Pairwise FP min/max `FMAXP`/`FMINP`/`FMAXNMP`/`FMINNMP` FP32/FP64 vector forms (the FP16 forms run in the heavy tier), widening `FMLAL`/`FMLSL` family, `FRINT32Z`/`FRINT64Z`, `SUQADD`/`USQADD` `.1D`/`.2D` | Each needs a multi-instruction host sequence; none is common enough to have been worth it yet. |
 
@@ -108,15 +109,15 @@ just slower: FP16 needs `F16C`, FMA-based paths need `FMA`, `CRC32C*` needs SSE4
 
 Correct via lite/interpreter; the heavy frontend just doesn't translate them, so a hot
 region containing one can't gear up. Filter the generated table for
-`lite > 0 && heavy < lite` — 74 mnemonics. The largest, by encodings lost:
+`lite > 0 && heavy < lite` — 60 mnemonics. The largest, by encodings lost:
 
-| Mnemonic | lite → heavy | 
+| Mnemonic | lite → heavy |
 |---|---|
-| `FCVTN`/`FCVTN2`/`FCVTL`/`FCVTL2` | 128 → 62–69 |
-| `SQDMULH` | 127 → 63 |
+| `FCVTN`/`FCVTN2`/`FCVTL`/`FCVTL2` | 127–128 → 62–69 |
 | `URSHL` (vector; scalar-D lowers) | 54 → 0 |
 | `MRS` / `MSR` | 78 → 31, 27 → 4 |
 | `SQSHL` / `SQRSHL` | 128 → 84, 128 → 90 |
+| `FCVTNS` | 121 → 81 |
 | `FCMLA` | 55 → 21 |
 
 Closing one lets hot regions containing it reach the second gear. This is the lever
@@ -140,12 +141,12 @@ AVX-512-less host:
 
 | Layer | File | What to add |
 |---|---|---|
-| Decoder | `decoder/include/berberis/decoder/arm64/decoder.h` | replace `Undefined()` with `insn_consumer_->Xxx(args)` |
-| Semantics bridge | `decoder/include/berberis/decoder/arm64/semantics_player.h` | `Xxx()` forwarding structured args |
-| Interpreter | `interpreter/arm64/interpreter.h` | implement `Xxx()` |
-| Lite JIT | `lite_translator/arm64_to_x86_64/lite_translator.h` | first-gear fast path |
-| Heavy JIT | `heavy_optimizer/arm64/frontend.{h,cc}` | so hot regions can gear up |
-| Tests | `lite_translate_region_exec_tests.cc`, `frontend_tests.cc` | a region exec test per tier |
+| Decoder | `cpu_emulation/decoder/include/berberis/decoder/arm64/decoder.h` | replace `Undefined()` with `insn_consumer_->Xxx(args)` |
+| Semantics bridge | `cpu_emulation/decoder/include/berberis/decoder/arm64/semantics_player.h` | `Xxx()` forwarding structured args |
+| Interpreter | `cpu_emulation/interpreter/arm64/interpreter.h` | implement `Xxx()` |
+| Lite JIT | `cpu_emulation/lite_translator/arm64_to_x86_64/lite_translator.h` | first-gear fast path |
+| Heavy JIT | `cpu_emulation/heavy_optimizer/arm64/frontend.{h,cc}` | so hot regions can gear up |
+| Tests | `cpu_emulation/lite_translator/.../lite_translate_region_exec_tests.cc`, `cpu_emulation/heavy_optimizer/arm64/frontend_tests.cc` | a region exec test per tier |
 
 A §3 gap needs only the JIT case-arm and a test — decoder and interpreter already
 handle it. A §4 gap needs only the heavy case-arm and a `frontend_tests.cc` test. A §2

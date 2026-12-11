@@ -1,6 +1,6 @@
-# Integrating Digitalis into an AOSP 16 product
+# Integrating Digitalis into an AOSP 17 product
 
-How to add ARM64-to-x86_64 translation to your own AOSP 16 (API 36) based
+How to add ARM64-to-x86_64 translation to your own AOSP 17 (API 37) based
 project — an emulator image, an x86_64 PC/tablet, or any other x86_64 target.
 Digitalis is wired into a product through the stock Android NativeBridge
 mechanism, so integration is three small pieces of configuration plus two
@@ -41,9 +41,8 @@ those seams:
 Digitalis replaces AOSP's `frameworks/libs/binary_translation` (upstream
 Berberis is RISC-V-only; the Digitalis fork adds the entire ARM64 backend) and
 uses the stock `frameworks/libs/native_bridge_support` from the same AOSP
-branch. Match the revision to your platform: `android16` for AOSP 16, or
-`android17` for the AOSP 17 port once it lands -- that branch is still upstream
-today and adds no ARM64 backend. A minimal local-manifest overlay:
+branch. Match the revision to your platform (`android17` for AOSP 17, or
+`android16` for AOSP 16). A minimal local-manifest overlay:
 
 ```xml
 <manifest>
@@ -123,7 +122,9 @@ integration testing: the released emulator prebuilts abort on
 `VK_EXT_memory_budget` queries and clamp every guest Vulkan heap to 2 GB.
 Both are fixed in current emulator sources; see
 [`emulator-gfxstream-deploy.md`](emulator-gfxstream-deploy.md) for symptoms,
-proof-it-is-not-the-translator steps, and a deploy script.
+proof-it-is-not-the-translator steps, and a deploy script. On AOSP 17, also
+launch the emulator with `-feature VirtioGpuNativeSync,VirtioGpuFenceContexts -qemu -cpu host`
+so the guest exposes `/dev/dri/*` for gfxstream Vulkan.
 
 ### 4b. Real devices and other x86_64 targets
 
@@ -238,18 +239,25 @@ to touch:
   which is correct on a bionic host where that slot holds a
   `pthread_internal_t*`. On glibc that slot is the DTV pointer, so the guest
   would start with garbage where bionic expects the pthread record. With this
-  flag on, `GuestThread::InitStaticTls` instead reads the id from
-  `TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE`, where such a host seeds a synthetic
-  bionic pthread record before the thread starts. **Never set it on a real
-  bionic host** — it is off by default, and with it off the generated code is
-  byte-identical to before (the ordinary `TLS_SLOT_THREAD_ID` load).
+  flag on, Berberis creates and manages each thread's synthetic bionic
+  `pthread_internal_t` record (including its `bionic_tls` and `libgen` buffers),
+  hands the main thread's seeded record to the guest linker, translates guest
+  `pthread_t` ↔ host `pthread_t` across pthread calls, preserves a thread's
+  guest `pthread_t` across detach/re-attach, and clears its thread-state slot on
+  exit. Independently of this flag, glibc builds also start guest `CLONE_THREAD`
+  clones via `pthread_create` so each guest thread gets its own glibc thread
+  state, and `kMmapBerberis32Bit` falls back to a hinted low-address search when
+  another host component (such as a JVM's compressed class space) fills Linux's
+  `[1 GiB, 2 GiB)` `MAP_32BIT` window. **Never set `glibc-host-thread-id-handoff`
+  on a real bionic host** — it is off by default, and with it off the generated
+  code is byte-identical to before (the ordinary `TLS_SLOT_THREAD_ID` load).
 - **`disable-ir-check`** — skip the MachineIR validation passes in the
   optimizing backend. The checks stay on by default (and in host tests); a
   production image can ship this to drop the per-translation validation cost.
 
 ## Version compatibility
 
-Digitalis tracks AOSP 16 (API 36). The guest libraries are built from the same
+This branch tracks AOSP 17 (API 37); `android16` tracks AOSP 16 (API 36). The guest libraries are built from the same
 platform sources as the host image, so mixing a Digitalis bundle from one
 platform release into an image of another is unsupported — rebuild (or
 re-bundle) against your tree. For the translator's own behavior and coverage,
