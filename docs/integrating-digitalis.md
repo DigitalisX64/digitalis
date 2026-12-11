@@ -236,11 +236,18 @@ to touch:
   which is correct on a bionic host where that slot holds a
   `pthread_internal_t*`. On glibc that slot is the DTV pointer, so the guest
   would start with garbage where bionic expects the pthread record. With this
-  flag on, `GuestThread::InitStaticTls` instead reads the id from
-  `TLS_SLOT_NATIVE_BRIDGE_GUEST_STATE`, where such a host seeds a synthetic
-  bionic pthread record before the thread starts. **Never set it on a real
-  bionic host** — it is off by default, and with it off the generated code is
-  byte-identical to before (the ordinary `TLS_SLOT_THREAD_ID` load).
+  flag on, Berberis creates and manages each thread's synthetic bionic
+  `pthread_internal_t` record (including its `bionic_tls` and `libgen` buffers),
+  hands the main thread's seeded record to the guest linker, translates guest
+  `pthread_t` ↔ host `pthread_t` across pthread calls, preserves a thread's
+  guest `pthread_t` across detach/re-attach, and clears its thread-state slot on
+  exit. Independently of this flag, glibc builds also start guest `CLONE_THREAD`
+  clones via `pthread_create` so each guest thread gets its own glibc thread
+  state, and `kMmapBerberis32Bit` falls back to a hinted low-address search when
+  another host component (such as a JVM's compressed class space) fills Linux's
+  `[1 GiB, 2 GiB)` `MAP_32BIT` window. **Never set `glibc-host-thread-id-handoff`
+  on a real bionic host** — it is off by default, and with it off the generated
+  code is byte-identical to before (the ordinary `TLS_SLOT_THREAD_ID` load).
 - **`disable-ir-check`** — skip the MachineIR validation passes in the
   optimizing backend. The checks stay on by default (and in host tests); a
   production image can ship this to drop the per-translation validation cost.

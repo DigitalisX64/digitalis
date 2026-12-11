@@ -1242,7 +1242,7 @@ When the JIT emits a load or store, it also emits a small recovery stub that kno
 
 After the fault is caught and the guest PC is identified, the signal must be delivered to the guest app. Digitalis uses a **synchronous call** approach rather than the kernel's signal-frame mechanism:
 
-1. **Save guest CPU state**: `GuestContext::Save` copies the current `CPUState` (registers, flags, PC) into a `Guest_ucontext` structure
+1. **Save guest CPU state**: `GuestContext::Save` copies the current `CPUState` (registers, flags, PC) into a `Guest_ucontext` structure allocated on the **guest stack** (so guest signal handlers and unwinders inspecting the `ucontext_t*` address see it inside the guest stack rather than on the host stack)
 2. **Convert signal info**: the host `siginfo_t` fields are copied with minor fixups (e.g., `si_addr` for SIGILL/SIGFPE)
 3. **Call guest handler synchronously**: `GuestCall::RunVoid` invokes the guest's registered signal handler with the signal number, siginfo, and context as arguments — this runs as normal translated ARM64 code
 4. **Restore guest CPU state**: when the handler returns, `GuestContext::Restore` restores the (possibly modified) CPU state from the context
@@ -1371,6 +1371,10 @@ Translation-cache host-PC lookups calculate range ends in 64 bits, avoiding
 wraparound when adding a code region's size near the 4 GiB boundary.
 Data that needs a **signed 32-bit absolute address** continues to use
 `kMmapBerberis32Bit` below 2 GiB; it must not use the new code-window flag.
+When `MAP_32BIT` returns `ENOMEM` because another host component (for example,
+a JVM's compressed class space) has filled Linux's `[1 GiB, 2 GiB)` `MAP_32BIT`
+window, `kMmapBerberis32Bit` falls back to `TryMmap32Bit` (hinted allocations
+across the remaining free addresses below 2 GiB).
 
 `CodeWindow` in `base/mmap_posix.cc` separates address reservation from
 executable backing:
@@ -3227,7 +3231,8 @@ This appendix shows how ARM64 instructions map to x86_64 instructions in the Dig
 | `FADD Sd, Sn, Sm` | `addss` | JIT | Single add |
 | `FSUB Dd, Dn, Dm` | `subsd` | JIT | |
 | `FMUL Dd, Dn, Dm` | `mulsd` | JIT | |
-| `FDIV Dd, Dn, Dm` | `divsd` | JIT | |
+| `FDIV Dd, Dn, Dm` | `divsd` + out-of-line default-NaN sign fixup | JIT | Clears sign bit on x86 negative default NaN so `0/0` returns Arm's positive qNaN |
+| `FMAX`/`FMIN`/`FMAXNM`/`FMINNM` | NaN-source guard + SSE min/max | JIT (+ interp on NaN) | NaN-free inputs stay in-tier; any NaN lane exits via `kInterpret` (`EmitInterpretInsn`) for Arm's `FPProcessNaNs` rules |
 | `FCMP Dn, Dm` | `ucomisd` + NZCV mapping | JIT | Unordered compare (NaN-aware) |
 | `FCMP Dn, #0.0` | `xorpd` (zero) + `ucomisd` | JIT | Compare with zero |
 | `FMOV Dd/Sd, #imm` | load immediate to SIMD reg | JIT | Single, double, and half-precision (FP16 via host F16C) |
@@ -3241,9 +3246,10 @@ This appendix shows how ARM64 instructions map to x86_64 instructions in the Dig
 | `FMADD Dd, Dn, Dm, Da` | `vfmadd*sd` | JIT | Fused multiply-add (requires host FMA; else interpreter) |
 | `FABS Dd, Dn` | `andpd` mask | JIT | Absolute value |
 | `FNEG Dd, Dn` | `xorpd` mask | JIT | Negate |
-| `FSQRT Dd, Dn` | `sqrtsd` | JIT | Square root |
+| `FSQRT Dd, Dn` | `sqrtsd` + out-of-line default-NaN sign fixup | JIT | Square root; clears sign bit on x86 negative default NaN (`sqrt(-x)`) |
 | `FCSEL Dd, Dn, Dm, cond` | flag test + `movsd` | JIT | FP conditional select |
-| `FRINTN/M/P/Z/A/X/I` | `roundsd` (imm mode) | JIT | FP rounding, all modes |
+| `FRINTN/M/P/Z/A/X/I` | `roundsd` (imm mode) / `trunc(x + copysign(pred(0.5), x))` for `FRINTA` | JIT | FP rounding, all modes; `FRINTA` uses `pred(0.5)` so `0.49999997` does not round up |
+| `FRECPE` / `FRSQRTE` | — | Interpreter | Computes Arm's architectural reciprocal / reciprocal-sqrt lookup-table estimates |
 | `FCADD/FCMLA` | complex-mul sequence | JIT | FP complex MAC (ARMv8.3 FCMA) |
 
 ### System
@@ -3257,6 +3263,7 @@ This appendix shows how ARM64 instructions map to x86_64 instructions in the Dig
 | `MRS Xd, CTR_EL0` | `movq dst, 0x8444c004` | JIT | Cache type (constant) |
 | `MRS Xd, DCZID_EL0` | `movq dst, 0x10` | JIT | Data cache zero ID (constant) |
 | `MRS Xd, MIDR_EL1` | `movq dst, <constant>` | JIT | Main ID register (constant) |
+| `MRS Xd, ID_AA64*_EL1` / `REVIDR_EL1` | emulated CPU ID registers | Interpreter | Matches the `AT_HWCAP`/`AT_HWCAP2` features advertised to the guest |
 | `MSR NZCV, Xn` | remap bits + store to ThreadState | JIT | Write condition flags |
 | `MSR TPIDR_EL0, Xn` | `movq [ThreadState.tls], src` | JIT | Write TLS pointer |
 | `MRS/MSR` (other regs) | — | Interpreter | |
