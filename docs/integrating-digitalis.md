@@ -86,7 +86,8 @@ In your product makefile:
 $(call inherit-product, frameworks/libs/binary_translation/enable_arm64_to_x86_64.mk)
 ```
 
-That single inherit does the rest ([`enable_arm64_to_x86_64.mk`](../../frameworks/libs/binary_translation/enable_arm64_to_x86_64.mk)):
+That single inherit does the rest
+([`enable_arm64_to_x86_64.mk`](../../frameworks/libs/binary_translation/enable_arm64_to_x86_64.mk)):
 
 - adds `BERBERIS_PRODUCT_PACKAGES_ARM64_TO_X86_64` to `PRODUCT_PACKAGES` — the
   translator, all 21 proxy libraries, the prebuilt guest configs, the

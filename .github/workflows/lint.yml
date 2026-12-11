@@ -1,0 +1,34 @@
+name: Lint
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - ".markdownlint.json"
+      - ".markdownlint-cli2.jsonc"
+      - "lint.sh"
+      - ".github/workflows/lint.yml"
+  push:
+    branches: [android16, android17, android-latest-release]
+    paths:
+      - "**/*.md"
+      - ".markdownlint.json"
+      - ".markdownlint-cli2.jsonc"
+      - "lint.sh"
+      - ".github/workflows/lint.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  markdownlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install markdownlint-cli2
+        run: npm install -g markdownlint-cli2
+      - name: Run Markdown lint
+        run: ./lint.sh
