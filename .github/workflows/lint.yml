@@ -29,6 +29,6 @@ jobs:
         with:
           node-version: 22
       - name: Install markdownlint-cli2
-        run: npm install -g markdownlint-cli2
+        run: npm install -g markdownlint-cli2@0.24.2
       - name: Run Markdown lint
         run: ./lint.sh
