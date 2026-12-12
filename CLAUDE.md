@@ -99,12 +99,10 @@ instead of) `test-samples.sh`. `.claude/scripts/test-prebuilts.sh` installs, lau
 `Fatal signal` / `Undefined arm64 instruction` / `FATAL EXCEPTION` / the process vanishing, and exits non-zero
 on any of those. The directory is a drop-in spot; the APKs are not committed to manifest repos.
 
-- **Mandatory per-cycle gate.** The dispatch loop runs the script at the **end of every cycle**, after
-  `test-samples.sh` and before the handoff, and the handoff copy-pastes its per-APK PASS/FAIL into a
-  `## Prebuilt-APK Status` section. This is how the user tracks prebuilt regressions across cycles —
-  non-negotiable.
+- **Mandatory regression gate.** Run the script after `test-samples.sh` when verifying translator changes
+  against prebuilt APKs, and report per-APK PASS/FAIL results.
 - **Stay generic over whatever is dropped in.** No per-APK scripts, no per-APK CLAUDE.md sections, no
-  hard-coded app names anywhere in the dispatch flow. If one APK needs special handling, the underlying bug
+  hard-coded app names anywhere in the test flow. If one APK needs special handling, the underlying bug
   belongs in `binary_translation/`, not the script.
 - **Discovery covers the root plus the staging areas, de-duplicated by package.** The gate discovers root
   `*.apk` files, root split-app subdirectories, **and** the `top-apps/`/`top-games/` staging areas of
@@ -197,9 +195,9 @@ Do **not** modify any other AOSP source directory — in particular:
   `PatchLinkerProgname` for an example), extend the proxy libraries,
   add syscall emulation, or hook in the guest_loader.
 
-This rule applies to every cycle of the dispatch loop and every direct
-edit. If you find yourself reaching for `bionic/<path>`, stop and
-re-route through `frameworks/libs/binary_translation/`.
+This rule applies to every edit. If you find yourself reaching for
+`bionic/<path>`, stop and re-route through
+`frameworks/libs/binary_translation/`.
 
 ## Git Conventions
 
@@ -209,8 +207,8 @@ re-route through `frameworks/libs/binary_translation/`.
 - **Never push to a remote without the user's explicit permission (binding).** Commit locally as usual, but
   `git push` (to any remote, in any sub-repo: `sample/hellodigitalis`, `digitalis`,
   `frameworks/libs/binary_translation`, `digitalisx64.github.io`, etc.) only when the user has approved it for
-  that specific push. The user reviews changes and usually pushes manually. This applies to every dispatch
-  cycle and every direct edit; when a task feels "done", the deliverable is the local commit, not a push.
+  that specific push. The user reviews changes and usually pushes manually. When a task feels "done", the
+  deliverable is the local commit, not a push.
 
 ## File Header Conventions
 
@@ -377,30 +375,28 @@ wrong-output bugs. Read it before starting an investigation.
   gate once. Integration is adversarial re-verification, not copy-paste. Full pattern: the
   `agent-team-decomposition` skill.
 - **Don't bake plan or handoff references into code or commits.** `digitalis-full-support-plan*.md` and
-  `digitalis-handoff-*.md` are dispatch scaffolding, not project history. No `// Plan §H1 …` in sources, no
-  `Plan §C8: …` commit titles, no section letters in comments, and no handoff numbers
-  (`// handoff-58 derivation`, `(handoff-14 stale-foreground flake)`). Describe changes on their own terms —
-  the ARM ARM section, the instruction encoding, the upstream Berberis convention being followed. Those labels
-  are fine *inside* the handoff and plan files themselves; they must not leak into shipped code or commit
-  messages.
+  `digitalis-handoff-*.md` are temporary planning scaffolding, not project history.
+  No `// Plan §H1 …` in sources, no `Plan §C8: …` commit titles, no section letters in comments, and no
+  handoff numbers (`// handoff-58 derivation`, `(handoff-14 stale-foreground flake)`). Describe changes on
+  their own terms — the ARM ARM section, the instruction encoding, the upstream Berberis convention being
+  followed. Those labels are fine *inside* the handoff and plan files themselves; they must not leak into
+  shipped code or commit messages.
 - **Strip temporary debug logging before committing.** Investigative `__android_log_print`, `printf`, `TRACE`,
   and similar one-off log lines added while diagnosing a bug must be removed before `git commit`. They pollute
   production logcat, bias future debugging, and inflate diffs with noise. Load-bearing diagnostics (e.g., the
   `berberis: trans#N pc=…` region trace, the `Undefined arm64 instruction …` line, sample-side CHECK macros
   that surface test failures) stay; investigative scaffolding goes. If a debug log proves broadly useful,
   promote it to a documented diagnostic with a clear comment explaining why it exists.
-- **At the end of every dispatch cycle, commit the cycle's verified clean code — even when it only fixes part
-  of a larger problem.** Before writing the handoff, run `git status -s` in each sub-repo
-  (`frameworks/libs/binary_translation/`, `sample/hellodigitalis/`, `digitalis/`) and commit anything that
-  passes all four gates, one commit per logical change: (1) **builds clean** — host tests +
-  `m libberberis_arm64`; (2) **target test passes** — the sample/probe/gtest this cycle was meant to fix
-  actually passes; (3) **no functional regression** — the sample suite PASS count hasn't dropped; (4) **no
-  performance regression** — for any change to a translation path, the benchmark sweep is within noise of
-  `digitalis/docs/benchmark-results.md` (see the rule below). "Partial fix" framing is fine
-  (`interpreter: implement FCADD vector (FP32 only; FP16 follow-up)`); the rest is the next cycle's commit.
-  Don't accumulate uncommitted work waiting for a "complete" fix — that is how stray `git stash` / `git reset`
-  / scrub scripts have silently destroyed hours of work. The handoff is scaffolding; the commit is the durable
-  artifact.
+- **Commit verified clean code incrementally — even when it only fixes part of a larger problem.** Run
+  `git status -s` in each sub-repo (`frameworks/libs/binary_translation/`, `sample/hellodigitalis/`,
+  `digitalis/`) and commit anything that passes all four gates, one commit per logical change: (1) **builds
+  clean** — host tests + `m libberberis_arm64`; (2) **target test passes** — the sample/probe/gtest the change
+  was meant to fix actually passes; (3) **no functional regression** — the sample suite PASS count hasn't
+  dropped; (4) **no performance regression** — for any change to a translation path, the benchmark sweep is
+  within noise of `digitalis/docs/benchmark-results.md` (see the rule below). "Partial fix" framing is fine
+  (`interpreter: implement FCADD vector (FP32 only; FP16 follow-up)`). Don't accumulate uncommitted work
+  waiting for a "complete" fix — that is how stray `git stash` / `git reset` / scrub scripts have silently
+  destroyed hours of work.
 - **Don't break the upstream ARM64 build.** New commits must keep it green — see the regression check under
   Build.
 - **Compile arm64-only changes into the arm64 target only (binding).** Many `.cc` files under
