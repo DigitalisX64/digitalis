@@ -86,33 +86,6 @@ ARM64 guest libs, and configs, plus a `digitalis-prebuilts.mk` a consumer produc
 inherits to enable native bridge. See [`docker/README.md`](docker/README.md) for the
 build identity/uid parameters, host-path reuse details, and integration steps.
 
-## Claude Code Integration
-
-This repo includes a `/dispatch` slash command and an automated dispatch script for Claude Code.
-
-### Usage
-
-Inside Claude Code, run the automated multi-cycle dispatch loop:
-
-```
-/dispatch Fix STLR root cause
-```
-
-Or continue from where the last handoff left off:
-
-```
-/dispatch
-```
-
-This runs `.claude/scripts/digitalis-dispatch.sh`, which spawns subagents in a loop — each reads the latest
-handoff, does real work, writes the next handoff, and exits. The loop continues until `STATUS: COMPLETE`.
-
-To run directly from the terminal:
-
-```bash
-.claude/scripts/digitalis-dispatch.sh "Implement FRECVTS instruction"
-```
-
 ## Attribution
 
 Digitalis is a modification of the [Android Open Source Project](https://source.android.com/)
