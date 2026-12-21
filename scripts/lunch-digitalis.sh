@@ -34,6 +34,9 @@ if ! (return 0 2>/dev/null); then
 fi
 
 DIGITALIS_TARGET="sdk_phone64_x86_64_digitalis-trunk_staging-userdebug"
+if [ "${1:-}" = "--gms" ]; then
+  DIGITALIS_TARGET="sdk_phone64_x86_64_digitalis_gms-trunk_staging-userdebug"
+fi
 
 if type lunch >/dev/null 2>&1; then
   # build/envsetup.sh is already sourced; lunch from the current (in-tree) dir.
