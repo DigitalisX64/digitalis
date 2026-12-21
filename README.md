@@ -66,6 +66,12 @@ The two `VirtioGpu*` features are required on AOSP 17 so the guest exposes
 `/dev/dri/*` for gfxstream Vulkan (without them, Vulkan apps fail
 `vkCreateInstance` and render black frames while GLES still works).
 
+## Optional local GMS integration
+
+To build an opt-in GMS emulator image (`sdk_phone64_x86_64_digitalis_gms`) using Core GMS
+extracted locally from your own Android SDK system image (without committing any Google binaries),
+see [`docs/gms-integration.md`](docs/gms-integration.md).
+
 ## Binary-only distribution (Docker)
 
 Build the translator as a **binary-only** bundle that other AOSP x86_64 products can
