@@ -23,7 +23,9 @@ Generates an untracked vendor/google/gms/ tree containing:
   - Android.bp and gms.mk ready to be inherited by
     sdk_phone64_x86_64_digitalis_gms.
 
-Requires only Python 3 standard library and e2fsprogs `debugfs`.
+Requires only Python 3 standard library plus e2fsprogs `debugfs` (for ext4
+partitions) and/or `fsck.erofs` (for erofs partitions, falling back to
+`out/host/linux-x86/bin/fsck.erofs`).
 Never commits or redistributes proprietary Google binaries.
 """
 
@@ -115,6 +117,18 @@ def find_debugfs() -> str:
     sys.exit("error: debugfs not found (install e2fsprogs)")
 
 
+def find_fsck_erofs(aosp_root: Path) -> str:
+    candidates = [
+        shutil.which("fsck.erofs"),
+        "/usr/bin/fsck.erofs",
+        str(aosp_root / "out" / "host" / "linux-x86" / "bin" / "fsck.erofs"),
+    ]
+    for cand in candidates:
+        if cand and os.access(cand, os.X_OK):
+            return cand
+    sys.exit("error: fsck.erofs not found (install erofs-utils or build host fsck.erofs)")
+
+
 def find_aosp_root() -> Path:
     here = Path(__file__).resolve()
     for p in [here.parent, *here.parents]:
@@ -147,6 +161,7 @@ def auto_find_sdk_image(aosp_root: Path) -> Path:
     api = detect_api_level(aosp_root)
     if api.startswith("36") or "digitalis16" in str(aosp_root):
         prefs = [
+            "system-images/android-36.1/google_apis_playstore/x86_64/system.img",
             "system-images/android-36/google_apis_playstore/x86_64/system.img",
             "system-images/android-36/google_apis/x86_64/system.img",
         ]
@@ -365,6 +380,115 @@ def extract_partition(
             state.xml_files.append((src_rel, dst_rel))
 
 
+def copy_file_0644(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+    dst.chmod(0o644)
+
+
+def copy_chimera_tree(
+    part_root: Path,
+    part_name: str,
+    remote_dir: str,
+    out_dir: Path,
+    state: ExtractedState,
+) -> None:
+    """Recursively copy APKs inside app_chimera/ (skip oat/ subdirs)."""
+    src_dir = part_root / remote_dir
+    if not src_dir.is_dir():
+        return
+    for entry in sorted(src_dir.iterdir()):
+        if entry.is_dir():
+            if entry.name == "oat":
+                continue
+            copy_chimera_tree(part_root, part_name, f"{remote_dir}/{entry.name}", out_dir, state)
+        elif entry.is_file() and entry.name.endswith(".apk") and entry.stat().st_size > 0:
+            src_rel = f"{part_name}/{remote_dir}/{entry.name}"
+            dst_rel = f"$(TARGET_COPY_OUT_{part_name.upper()})/{remote_dir}/{entry.name}"
+            copy_file_0644(entry, out_dir / src_rel)
+            state.chimera_files.append((src_rel, dst_rel))
+
+
+def extract_partition_from_dir(
+    part_root: Path,
+    part_name: str,
+    priv_apps: List[str],
+    apexes: List[str],
+    xmls: List[str],
+    out_dir: Path,
+    state: ExtractedState,
+    list_only: bool,
+) -> None:
+    # 1. APEXes
+    apex_dir = part_root / "apex"
+    if apexes and apex_dir.is_dir():
+        for apex in apexes:
+            cand = apex_dir / apex
+            if cand.is_file() and cand.stat().st_size > 0:
+                rel = f"{part_name}/apex/{apex}"
+                mod_name = apex[:-5]
+                if list_only:
+                    print(f"  [APEX] {rel}")
+                    continue
+                copy_file_0644(cand, out_dir / rel)
+                state.apexes.append((mod_name, part_name, rel))
+
+    # 2. Privileged APKs + Chimera modules
+    priv_root = part_root / "priv-app"
+    if priv_root.is_dir():
+        for app_dir in priv_apps:
+            app_path = priv_root / app_dir
+            if not app_path.is_dir():
+                continue
+            for entry in sorted(app_path.iterdir()):
+                if entry.is_file() and entry.name.endswith(".apk") and entry.stat().st_size > 0:
+                    rel = f"{part_name}/priv-app/{app_dir}/{entry.name}"
+                    mod_name = f"gms_{app_dir}" if entry.name != f"{app_dir}.apk" else app_dir
+                    if list_only:
+                        print(f"  [PRIV-APK] {rel} ({entry.stat().st_size / 1048576:.1f} MiB)")
+                        continue
+                    copy_file_0644(entry, out_dir / rel)
+                    state.apks.append((mod_name, part_name, rel, True))
+                elif entry.is_dir() and entry.name == "app_chimera":
+                    if list_only:
+                        print(f"  [CHIMERA] {part_name}/priv-app/{app_dir}/app_chimera/...")
+                    else:
+                        copy_chimera_tree(
+                            part_root, part_name, f"priv-app/{app_dir}/app_chimera", out_dir, state
+                        )
+
+    # 3. XML allowlists & sysconfig
+    for xml_rel in xmls:
+        cand = part_root / xml_rel
+        if not cand.is_file() or cand.stat().st_size == 0:
+            continue
+        src_rel = f"{part_name}/{xml_rel}"
+        dst_rel = f"$(TARGET_COPY_OUT_{part_name.upper()})/{xml_rel}"
+        if list_only:
+            print(f"  [XML] {src_rel}")
+            continue
+        copy_file_0644(cand, out_dir / src_rel)
+        state.xml_files.append((src_rel, dst_rel))
+
+
+def extract_erofs_partition(fsck_erofs: str, sdk_image: Path, part: PartitionInfo, dst_dir: Path) -> None:
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    res = subprocess.run(
+        [
+            fsck_erofs,
+            f"--offset={part.offset}",
+            f"--extract={dst_dir}",
+            "--no-preserve",
+            str(sdk_image),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if res.returncode != 0:
+        sys.exit(f"error: fsck.erofs failed for '{part.name}': {res.stderr.strip() or res.stdout.strip()}")
+
+
 def write_build_files(out_dir: Path, state: ExtractedState) -> None:
     bp_lines = [APACHE_HEADER]
     mk_lines = [
@@ -484,7 +608,6 @@ def main() -> None:
     parser.add_argument("--list", action="store_true", help="List matching GMS artifacts without extracting")
     args = parser.parse_args()
 
-    debugfs = find_debugfs()
     aosp_root = find_aosp_root()
     sdk_image = args.sdk_image.resolve() if args.sdk_image else auto_find_sdk_image(aosp_root)
     if not sdk_image.is_file():
@@ -493,11 +616,17 @@ def main() -> None:
 
     print(f"Source SDK image: {sdk_image}")
     parts = parse_super_partitions(sdk_image)
-    for pname in ("product", "system_ext"):
+    target_parts = ("product", "system_ext")
+    for pname in target_parts:
         if pname not in parts:
             sys.exit(f"error: logical partition '{pname}' not found in {sdk_image}")
-        if parts[pname].fs_type != "ext4":
-            sys.exit(f"error: partition '{pname}' is {parts[pname].fs_type}, expected ext4")
+        if parts[pname].fs_type not in ("ext4", "erofs"):
+            sys.exit(f"error: partition '{pname}' is {parts[pname].fs_type}, expected ext4 or erofs")
+
+    need_ext4 = any(parts[p].fs_type == "ext4" for p in target_parts)
+    need_erofs = any(parts[p].fs_type == "erofs" for p in target_parts)
+    debugfs = find_debugfs() if need_ext4 else ""
+    fsck_erofs = find_fsck_erofs(aosp_root) if need_erofs else ""
 
     if not args.list:
         if out_dir.exists():
@@ -510,10 +639,19 @@ def main() -> None:
             ("product", PRODUCT_PRIV_APPS, PRODUCT_APEXES, PRODUCT_XMLS),
             ("system_ext", SYSTEM_EXT_PRIV_APPS, [], SYSTEM_EXT_XMLS),
         ]:
-            pimg = Path(td) / f"{pname}.img"
-            slice_partition(sdk_image, parts[pname], pimg)
-            extract_partition(debugfs, pimg, pname, priv_apps, apexes, xmls, out_dir, state, args.list)
-            pimg.unlink()
+            part = parts[pname]
+            if part.fs_type == "ext4":
+                pimg = Path(td) / f"{pname}.img"
+                slice_partition(sdk_image, part, pimg)
+                extract_partition(debugfs, pimg, pname, priv_apps, apexes, xmls, out_dir, state, args.list)
+                pimg.unlink()
+            else:
+                extract_dir = Path(td) / pname
+                extract_erofs_partition(fsck_erofs, sdk_image, part, extract_dir)
+                extract_partition_from_dir(
+                    extract_dir, pname, priv_apps, apexes, xmls, out_dir, state, args.list
+                )
+                shutil.rmtree(extract_dir, ignore_errors=True)
 
     if args.list:
         return

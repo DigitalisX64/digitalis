@@ -11,12 +11,14 @@ No Google APK, APEX, or XML file is ever committed to or redistributed from this
 
 - Python 3 (standard library only).
 - `debugfs` from `e2fsprogs` (for rootless extraction of `ext4` logical partitions).
+- `fsck.erofs` (for `erofs` logical partitions such as API 36.1 Play Store images; falls back to
+  `out/host/linux-x86/bin/fsck.erofs` if not on `PATH`).
 - A local Android SDK `x86_64` system image under `$ANDROID_HOME`, `$ANDROID_SDK_ROOT`, or
   `~/Android/Sdk`:
   - **Android 17 (API 37):** `system-images/android-37.1/google_apis_playstore_ps16k/x86_64/system.img`
     (or `android-37.0/google_apis_playstore` / `android-37.0/google_apis`).
-  - **Android 16 (API 36):** `system-images/android-36/google_apis_playstore/x86_64/system.img`
-    (or `android-36/google_apis`).
+  - **Android 16 (API 36):** `system-images/android-36.1/google_apis_playstore/x86_64/system.img`
+    (or `android-36/google_apis_playstore` / `android-36/google_apis`).
 
 ## How it works
 
@@ -28,8 +30,9 @@ the required allowlist XMLs into `vendor/google/gms/`:
   `Phonesky` (Play Store, if present), `PartnerSetupPrebuilt`, `ConfigUpdater`,
   `GoogleServicesFramework`, `GoogleFeedback`, Chimera Dynamite APKs (emitted as `android_app_import`
   with `relative_install_path` because Make forbids `.apk` files in `PRODUCT_COPY_FILES`), and 12 XMLs.
-- **Android 16 (APK-based):** `PrebuiltGmsCore`, `PartnerSetupPrebuilt`, `ConfigUpdater`,
-  `GoogleOneTimeInitializer`, `GoogleServicesFramework`, `GoogleFeedback`, and 9 XMLs.
+- **Android 16 (APK-based):** `PrebuiltGmsCore`, `Phonesky` (Play Store, if present),
+  `PartnerSetupPrebuilt`, `ConfigUpdater`, `GoogleOneTimeInitializer`, `GoogleServicesFramework`,
+  `GoogleFeedback`, and 9 XMLs.
 
 SetupWizard and consumer Google apps are intentionally excluded. The generated `vendor/google/gms/`
 directory includes a `.gitignore` containing `*` so extracted artifacts stay strictly untracked.
